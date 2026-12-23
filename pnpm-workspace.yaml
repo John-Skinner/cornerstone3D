@@ -22,18 +22,6 @@ minimumReleaseAge: 2880
 frozenLockfile: true
 
 overrides:
-  # LOCAL DEV: use the packed local dcmjs build (/home/skinner/myPacs/client/dcmjs/packed).
-  # The packed packages depend on each other at 0.0.0, so all of them are mapped here.
-  # Remove this block to go back to npm.
-  '@dcmjs-org/core': file:../dcmjs/packed/dcmjs-org-core-0.0.0.tgz
-  '@dcmjs-org/legacy': file:../dcmjs/packed/dcmjs-org-legacy-0.0.0.tgz
-  '@dcmjs-org/encapsulated': file:../dcmjs/packed/dcmjs-org-encapsulated-0.0.0.tgz
-  '@dcmjs-org/imaging': file:../dcmjs/packed/dcmjs-org-imaging-0.0.0.tgz
-  '@dcmjs-org/media': file:../dcmjs/packed/dcmjs-org-media-0.0.0.tgz
-  '@dcmjs-org/parser': file:../dcmjs/packed/dcmjs-org-parser-0.0.0.tgz
-  '@dcmjs-org/video': file:../dcmjs/packed/dcmjs-org-video-0.0.0.tgz
-  '@dcmjs-org/dcmjs': file:../dcmjs/packed/dcmjs-org-dcmjs-0.49.2.tgz
-  '@dcmjs-org/dicomdir': file:../dcmjs/packed/dcmjs-org-dicomdir-0.0.0.tgz
   '@babel/helper-create-class-features-plugin': 7.28.3
   '@babel/helper-compilation-targets': 7.29.7
   caniuse-lite: 1.0.30001767
