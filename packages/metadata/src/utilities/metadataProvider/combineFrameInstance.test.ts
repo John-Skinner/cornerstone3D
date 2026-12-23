@@ -143,3 +143,145 @@ describe('combineFrameInstance private macros', () => {
     expect(frame2['2005100D']).toEqual([2]);
   });
 });
+
+// The user experience must have this: each stack of a Philips multi-stack MR
+// (for example lumbar discs) gets its own orientation from the private Stack
+// Sequence, not the one shared orientation of the functional groups.
+describe('combineFrameInstance Philips stack orientation', () => {
+  const stackItem = (start, count, ap, fh, rl, viewAxis = 'FH') => ({
+    '20010010': { vr: 'LO', Value: ['Philips Imaging DD 001'] },
+    '20011035': { vr: 'SS', Value: [start] },
+    '2001102D': { vr: 'SS', Value: [count] },
+    '20050010': { vr: 'LO', Value: ['Philips MR Imaging DD 001'] },
+    '20051071': { vr: 'FL', Value: [ap] },
+    '20051072': { vr: 'FL', Value: [fh] },
+    '20051073': { vr: 'FL', Value: [rl] },
+    '20051081': { vr: 'CS', Value: [viewAxis] },
+  });
+  const philipsInstance = (patientPosition, stacks) =>
+    naturalizeDataset({
+      '00280008': { vr: 'IS', Value: [3] },
+      '00185100': { vr: 'CS', Value: [patientPosition] },
+      '20010010': { vr: 'LO', Value: ['Philips Imaging DD 001'] },
+      '2001105F': { vr: 'SQ', Value: stacks },
+      '52009229': {
+        vr: 'SQ',
+        Value: [
+          {
+            '00209116': {
+              vr: 'SQ',
+              Value: [{ '00200037': { vr: 'DS', Value: [1, 0, 0, 0, 1, 0] } }],
+            },
+          },
+        ],
+      },
+      '52009230': { vr: 'SQ', Value: [{}, {}, {}] },
+    });
+  const expectOrientation = (actual, expected) => {
+    expect(actual.length).toBe(6);
+    expected.forEach((value, i) => expect(actual[i]).toBeCloseTo(value, 5));
+  };
+
+  // Angles and orientation from MRPhilipsMultiframeMultiStack.dcm, stack 1:
+  // the shared PlaneOrientationSequence of that file is this stack's.
+  it('gives each frame the orientation of its stack', () => {
+    const instance = philipsInstance('HFS', [
+      stackItem(
+        1,
+        2,
+        -0.9446551203727722,
+        -2.1073596477508545,
+        19.261825561523438
+      ),
+      stackItem(3, 1, 0, 0, -30),
+    ]);
+    const stack1 = [
+      0.99918788671493, -0.040148615837, 0.00342259206809, 0.03676707297563,
+      0.94318252801895, 0.33023470640182,
+    ];
+
+    expectOrientation(
+      combineFrameInstance(1, instance).ImageOrientationPatient,
+      stack1
+    );
+    expectOrientation(
+      combineFrameInstance(2, instance).ImageOrientationPatient,
+      stack1
+    );
+    expectOrientation(
+      combineFrameInstance(3, instance).ImageOrientationPatient,
+      [1, 0, 0, 0, Math.cos(Math.PI / 6), -0.5]
+    );
+  });
+
+  it('applies the angles in scanner coordinates for a feet first patient', () => {
+    const instance = philipsInstance('FFS', [stackItem(1, 3, 0, 0, 30)]);
+
+    expectOrientation(
+      combineFrameInstance(2, instance).ImageOrientationPatient,
+      [-1, 0, 0, 0, Math.cos(Math.PI / 6), -0.5]
+    );
+  });
+
+  it('keeps the functional group orientation for a frame in no stack', () => {
+    const instance = philipsInstance('HFS', [stackItem(1, 2, 0, 0, 30)]);
+
+    expect(combineFrameInstance(3, instance).ImageOrientationPatient).toEqual([
+      1, 0, 0, 0, 1, 0,
+    ]);
+  });
+});
+
+// The user experience must have this: a Philips survey stores the frames of
+// its orthogonal stacks out of order (Stack IDs 1, 2, 3, 1, 1, as in
+// PhilipsSurvey3Stacks.dcm): each frame gets the orientation of the stack
+// its Stack ID (0020,9056) names, not of the stack its frame number falls in.
+describe('combineFrameInstance Philips stacks by Stack ID', () => {
+  const stackItem = (start, count, viewAxis) => ({
+    '20010010': { vr: 'LO', Value: ['Philips Imaging DD 001'] },
+    '20011035': { vr: 'SS', Value: [start] },
+    '2001102D': { vr: 'SS', Value: [count] },
+    '20050010': { vr: 'LO', Value: ['Philips MR Imaging DD 001'] },
+    '20051071': { vr: 'FL', Value: [0] },
+    '20051072': { vr: 'FL', Value: [0] },
+    '20051073': { vr: 'FL', Value: [0] },
+    '20051081': { vr: 'CS', Value: [viewAxis] },
+  });
+  const frameItem = (stackId) => ({
+    '00209111': {
+      vr: 'SQ',
+      Value: [{ '00209056': { vr: 'SH', Value: [String(stackId)] } }],
+    },
+  });
+
+  it('gives each frame the orientation of the stack its Stack ID names', () => {
+    const instance = naturalizeDataset({
+      '00280008': { vr: 'IS', Value: [5] },
+      '00185100': { vr: 'CS', Value: ['HFS'] },
+      '20010010': { vr: 'LO', Value: ['Philips Imaging DD 001'] },
+      '2001105F': {
+        vr: 'SQ',
+        Value: [
+          stackItem(1, 3, 'RL'),
+          stackItem(4, 1, 'AP'),
+          stackItem(5, 1, 'FH'),
+        ],
+      },
+      '52009229': { vr: 'SQ', Value: [{}] },
+      '52009230': { vr: 'SQ', Value: [1, 2, 3, 1, 1].map(frameItem) },
+    });
+    const sagittal = [0, 1, 0, 0, 0, -1];
+    const coronal = [1, 0, 0, 0, 0, -1];
+    const transverse = [1, 0, 0, 0, 1, 0];
+
+    [sagittal, coronal, transverse, sagittal, sagittal].forEach(
+      (expected, i) => {
+        const actual = combineFrameInstance(
+          i + 1,
+          instance
+        ).ImageOrientationPatient;
+        expected.forEach((value, j) => expect(actual[j]).toBeCloseTo(value, 6));
+      }
+    );
+  });
+});

@@ -4,6 +4,11 @@ import { dicomSplit } from './dicomSplit';
 import { addTypedProvider, getMetaData } from '../../metaData';
 import { MetadataModules } from '../../enums';
 import { isEqual } from '../isEqual';
+import { philipsStackOrientation } from './philipsStackOrientation';
+import {
+  philipsStackPosition,
+  philipsStackSpacing,
+} from './philipsStackPosition';
 import { asArrayFirst, logging } from '@cornerstonejs/utils';
 
 const log = logging.metadataLog.getLogger(
@@ -61,6 +66,13 @@ function rtdosePosition(view, dataset, frameNumber) {
  * - Otherwise RTDOSE: the position from GridFrameOffsetVector.
  * - Any frame that still has no position gets `[0, 0, frameNumber]`, so the
  *   frames of a multi-frame image with no position (US, XA) stay distinct.
+ * - Philips MR with a private Stack Sequence (2001,105F): the orientation of
+ *   the stack that holds the frame, from its AP/FH/RL angulation in scanner
+ *   coordinates. It replaces the functional group orientation, which can be
+ *   one shared value for every stack.
+ * - Philips MR whose public positions differ from the private (2005,140F)
+ *   positions by more than 1 mm: the private position of each frame, and its
+ *   private PixelSpacing, SliceThickness and SpacingBetweenSlices.
  */
 function frameAttributes(view, { dataset, frameNumber }) {
   const attributes: Record<string, unknown> = {};
@@ -98,6 +110,20 @@ function frameAttributes(view, { dataset, frameNumber }) {
     if (position) {
       attributes.ImagePositionPatient = position;
     }
+  }
+
+  const stackOrientation = philipsStackOrientation(dataset, frameNumber);
+
+  if (stackOrientation) {
+    attributes.ImageOrientationPatient = stackOrientation;
+  }
+  const stackPosition = philipsStackPosition(dataset, frameNumber);
+  if (stackPosition) {
+    attributes.ImagePositionPatient = stackPosition;
+  }
+  const stackSpacing = philipsStackSpacing(dataset, frameNumber);
+  if (stackSpacing) {
+    Object.assign(attributes, stackSpacing);
   }
   if (!attributes.ImagePositionPatient && !view.ImagePositionPatient) {
     attributes.ImagePositionPatient = [0, 0, frameNumber];
